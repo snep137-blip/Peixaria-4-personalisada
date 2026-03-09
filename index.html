@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Recanto do Peixe - PDV Completo</title>
+    <style>
+        :root { --blue: #004494; --green: #1db954; --light: #f4f7f6; }
+        body { font-family: 'Segoe UI', sans-serif; background: var(--light); margin: 0; padding: 10px; }
+        .app-card { max-width: 450px; margin: auto; background: white; border-radius: 20px; box-shadow: 0 8px 30px rgba(0,0,0,0.1); overflow: hidden; }
+        .header { background: var(--blue); color: white; padding: 15px; text-align: center; }
+        .container { padding: 15px; }
+        
+        .field { margin-bottom: 10px; }
+        label { display: block; font-weight: 600; font-size: 0.7rem; color: #666; margin-bottom: 3px; text-transform: uppercase; }
+        input, select { width: 100%; padding: 10px; border: 1px solid #ddd; border-radius: 8px; font-size: 15px; box-sizing: border-box; outline: none; }
+        
+        .row { display: flex; gap: 8px; margin-bottom: 5px; }
+        .grid-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 15px; }
+        
+        .btn { width: 100%; padding: 14px; border: none; border-radius: 10px; font-weight: bold; cursor: pointer; color: white; transition: 0.2s; }
+        .btn-pix { background: var(--green); }
+        .btn-money { background: #27ae60; }
+        .btn-debito { background: #2980b9; }
+        .btn-credito { background: var(--blue); }
+        .btn-wa { background: #25d366; margin-top: 15px; font-size: 16px; width: 100%; }
+        
+        #result { display: none; margin-top: 20px; padding: 15px; border-radius: 15px; text-align: center; background: #fff; border: 2px dashed #ddd; }
+        #qrExibicao { max-width: 180px; margin: 10px auto; border-radius: 10px; border: 1px solid #eee; display: none; }
+        .summary-box { text-align: left; background: #f9f9f9; padding: 12px; border-radius: 10px; font-size: 0.85rem; border-left: 5px solid var(--blue); margin-top: 10px; }
+        .highlight { color: var(--blue); font-weight: bold; font-size: 1.1rem; }
+    </style>
+</head>
+<body>
+
+<div class="app-card">
+    <div class="header">
+        <h2 style="margin:0">🐟 Recanto do Peixe</h2>
+        <p style="margin:0; opacity:0.8; font-size: 0.8rem;">PDV Profissional</p>
+    </div>
+
+    <div class="container">
+        <div class="field">
+            <label>🖼️ Configurar QR Code PIX (Imagem)</label>
+            <input type="file" id="inputQR" accept="image/*" onchange="salvarImagemQR()">
+        </div>
+
+        <div class="field">
+            <label>Valor da Venda (R$)</label>
+            <input type="number" id="valorTotal" placeholder="0.00" step="0.01">
+        </div>
+
+        <div class="row">
+            <div class="field" style="flex:1">
+                <label>Desc. PIX/Din (%)</label>
+                <input type="number" id="descPix" value="5" onchange="salvarConfig()">
+            </div>
+            <div class="field" style="flex:1">
+                <label>Desc. Débito (%)</label>
+                <input type="number" id="descDebito" value="2" onchange="salvarConfig()">
+            </div>
+        </div>
+
+        <div class="row">
+            <div class="field" style="flex:1">
+                <label>Juros Crédito (% ao mês)</label>
+                <input type="number" id="jurosCartao" value="2.99" step="0.01" onchange="salvarConfig()">
+            </div>
+            <div class="field" style="flex:1">
+                <label>Escolher Parcelas</label>
+                <select id="qtdParcelas">
+                    <option value="1">1x (À vista)</option>
+                    <option value="2">2x</option>
+                    <option value="3">3x</option>
+                    <option value="4">4x</option>
+                    <option value="5">5x</option>
+                    <option value="6">6x</option>
+                    <option value="7">7x</option>
+                    <option value="8">8x</option>
+                    <option value="9">9x</option>
+                    <option value="10">10x</option>
+                    <option value="11">11x</option>
+                    <option value="12">12x</option>
+                </select>
+            </div>
+        </div>
+
+        <div class="field">
+            <label>WhatsApp Cliente</label>
+            <input type="tel" id="whatsappCliente" placeholder="DDD+Número">
+        </div>
+
+        <div class="grid-btns">
+            <button class="btn btn-pix" onclick="processar('pix')">💠 PIX</button>
+            <button class="btn btn-money" onclick="processar('dinheiro')">💵 DINHEIRO</button>
+            <button class="btn btn-debito" onclick="processar('debito')">💳 DÉBITO</button>
+            <button class="btn btn-credito" onclick="processar('credito')">💳 CRÉDITO</button>
+        </div>
+
+        <div id="result">
+            <img id="qrExibicao" src="" alt="Seu QR Code">
+            <div id="dadosResumo" class="summary-box"></div>
+            <button class="btn btn-wa" onclick="enviarWA()">📲 ENVIAR PARA WHATSAPP</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    let mensagemWA = "";
+    let imagemBase64 = "";
+
+    function salvarConfig() {
+        localStorage.setItem('rp_dpix', document.getElementById('descPix').value);
+        localStorage.setItem('rp_ddeb', document.getElementById('descDebito').value);
+        localStorage.setItem('rp_juros', document.getElementById('jurosCartao').value);
+    }
+
+    function salvarImagemQR() {
+        const file = document.getElementById('inputQR').files[0];
+        const reader = new FileReader();
+        reader.onloadend = function() {
+            imagemBase64 = reader.result;
+            localStorage.setItem('rp_qr_img', imagemBase64);
+            alert("✅ QR Code salvo!");
+        }
+        if (file) reader.readAsDataURL(file);
+    }
+
+    window.onload = () => {
+        if(localStorage.getItem('rp_dpix')) document.getElementById('descPix').value = localStorage.getItem('rp_dpix');
+        if(localStorage.getItem('rp_ddeb')) document.getElementById('descDebito').value = localStorage.getItem('rp_ddeb');
+        if(localStorage.getItem('rp_juros')) document.getElementById('jurosCartao').value = localStorage.getItem('rp_juros');
+        if(localStorage.getItem('rp_qr_img')) imagemBase64 = localStorage.getItem('rp_qr_img');
+    };
+
+    function processar(tipo) {
+        const valorOriginal = parseFloat(document.getElementById('valorTotal').value);
+        const dPix = parseFloat(document.getElementById('descPix').value);
+        const dDeb = parseFloat(document.getElementById('descDebito').value);
+        const juros = parseFloat(document.getElementById('jurosCartao').value);
+        const parcelas = parseInt(document.getElementById('qtdParcelas').value);
+
+        if (!valorOriginal) { alert("Informe o valor!"); return; }
+
+        const areaResult = document.getElementById('result');
+        const imgQR = document.getElementById('qrExibicao');
+        const resumoDiv = document.getElementById('dadosResumo');
+        
+        areaResult.style.display = "block";
+        imgQR.style.display = "none";
+
+        let valorFinal = 0;
+        let detalheHTML = "";
+
+        if (tipo === 'pix' || tipo === 'dinheiro') {
+            valorFinal = (valorOriginal * (1 - (dPix / 100))).toFixed(2);
+            if (tipo === 'pix' && imagemBase64) {
+                imgQR.src = imagemBase64;
+                imgQR.style.display = "block";
+            }
+            detalheHTML = `💰 <b>TOTAL NO ${tipo.toUpperCase()}:</b> <br><span class="highlight">R$ ${valorFinal}</span><br><small>Com ${dPix}% de desconto.</small>`;
+            mensagemWA = `*🐟 RECANTO DO PEIXE*\n*PAGAMENTO: ${tipo.toUpperCase()}*\n---\n💰 Valor Original: R$ ${valorOriginal.toFixed(2)}\n🎁 Desconto: ${dPix}%\n*✅ TOTAL: R$ ${valorFinal}*`;
+        } 
+        else if (tipo === 'debito') {
+            valorFinal = (valorOriginal * (1 - (dDeb / 100))).toFixed(2);
+            detalheHTML = `💳 <b>CARTÃO DÉBITO:</b> <br><span class="highlight">R$ ${valorFinal}</span><br><small>Com ${dDeb}% de desconto.</small>`;
+            mensagemWA = `*🐟 RECANTO DO PEIXE*\n*💳 DÉBITO*\n---\n💰 Valor: R$ ${valorOriginal.toFixed(2)}\n🎁 Desconto: ${dDeb}%\n*✅ TOTAL: R$ ${valorFinal}*`;
+        }
+        else if (tipo === 'credito') {
+            valorFinal = (valorOriginal * (1 + (juros / 100) * parcelas)).toFixed(2);
+            const vParcela = (valorFinal / parcelas).toFixed(2);
+            detalheHTML = `💳 <b>CRÉDITO ${parcelas}x:</b> <br><span class="highlight">R$ ${vParcela} por parcela</span><br>Total Final: R$ ${valorFinal}`;
+            mensagemWA = `*🐟 RECANTO DO PEIXE*\n*💳 CRÉDITO*\n---\n📈 Parcelamento: *${parcelas}x de R$ ${vParcela}*\n*✅ TOTAL FINAL: R$ ${valorFinal}*`;
+        }
+
+        resumoDiv.innerHTML = detalheHTML;
+        window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
+    }
+
+    function enviarWA() {
+        const tel = document.getElementById('whatsappCliente').value;
+        if(!tel) { alert("Informe o WhatsApp!"); return; }
+        const link = `https://api.whatsapp.com/send?phone=55${tel}&text=${encodeURIComponent(mensagemWA + "\n\n_Obrigado pela preferência!_")}`;
+        window.open(link, '_blank');
+    }
+</script>
+
+</body>
+</html>
